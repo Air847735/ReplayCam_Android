@@ -14,6 +14,12 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,11 +54,10 @@ fun CameraScreen(
     var selectedDelay by remember { mutableStateOf(defaultDelay.toFloat()) }
     var saveDuration by remember { mutableStateOf(10f) }
     var controlsVisible by remember { mutableStateOf(true) }
-    var showSaveDialog by remember { mutableStateOf(false) }
 
     var pipOffsetX by remember { mutableStateOf(0f) }
     var pipOffsetY by remember { mutableStateOf(0f) }
-    var pipScale by remember { mutableStateOf(1f) }
+    var pipScale by remember { mutableStateOf(1.4f) }
 
     val realtimeBitmap by cameraManager.realtimeBitmap.collectAsState()
     val delayedBitmap by cameraManager.delayedBitmap.collectAsState()
@@ -111,33 +116,6 @@ fun CameraScreen(
         )
     }
 
-    if (showSaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showSaveDialog = false },
-            title = { Text("儲存片段") },
-            text = {
-                Column {
-                    Text("儲存最近 ${saveDuration.roundToInt()} 秒")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Slider(
-                        value = saveDuration,
-                        onValueChange = { saveDuration = it },
-                        valueRange = saveRange,
-                        steps = (saveRange.endInclusive - saveRange.start).toInt() - 1
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSaveDialog = false
-                    cameraManager.saveRecentFrames(saveDuration.toDouble()) {}
-                }) { Text("儲存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
-            }
-        )
-    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         // PreviewView 縮成 0dp 隱藏，CameraX 仍需要它來綁定 Preview use case
@@ -198,7 +176,8 @@ fun CameraScreen(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .padding(start = 20.dp, top = 60.dp)
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, top = 12.dp)
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.15f))
@@ -233,10 +212,8 @@ fun CameraScreen(
                 modifier = Modifier
                     .offset { IntOffset(pipOffsetX.roundToInt(), pipOffsetY.roundToInt()) }
                     .align(Alignment.TopEnd)
-                    .padding(top = 70.dp, end = 12.dp)
-                    .size(width = (80 * pipScale).dp, height = (120 * pipScale).dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 12.dp)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             pipOffsetX += pan.x
@@ -245,14 +222,39 @@ fun CameraScreen(
                         }
                     }
             ) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "即時畫面",
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { if (cameraManager.isMirrored) scaleX = -1f },
-                    contentScale = ContentScale.Crop
-                )
+                        .size(width = (80 * pipScale).dp, height = (120 * pipScale).dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                ) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "即時畫面",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { if (cameraManager.isMirrored) scaleX = -1f },
+                        contentScale = ContentScale.Crop
+                    )
+                    // LIVE 徽章
+                    Row(
+                        modifier = Modifier
+                            .padding(5.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(Color.Red)
+                        )
+                        Text("LIVE", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
@@ -268,17 +270,15 @@ fun CameraScreen(
                 saveDuration = saveDuration,
                 onSaveDurationChange = { saveDuration = it },
                 saveRange = saveRange,
-                selectedFps = selectedFps,
-                supportedFps = supportedFps,
+                bufferDuration = bufferDuration.toFloat(),
                 isMirrored = cameraManager.isMirrored,
                 isSaving = isSaving,
-                onFpsChange = { fps ->
-                    selectedFps = fps
-                    cameraManager.applyFps(fps, lifecycleOwner, previewView)
-                },
                 onMirrorToggle = { cameraManager.isMirrored = !cameraManager.isMirrored },
                 onSwitchCamera = { cameraManager.switchCamera(lifecycleOwner, previewView) },
-                onSave = { showSaveDialog = true }
+                onSave = {
+                    val duration = minOf(saveDuration.toDouble(), bufferDuration)
+                    cameraManager.saveRecentFrames(duration) {}
+                }
             )
         }
     }
@@ -291,101 +291,164 @@ private fun ControlPanel(
     saveDuration: Float,
     onSaveDurationChange: (Float) -> Unit,
     saveRange: ClosedFloatingPointRange<Float>,
-    selectedFps: Int,
-    supportedFps: List<Int>,
+    bufferDuration: Float,
     isMirrored: Boolean,
     isSaving: Boolean,
-    onFpsChange: (Int) -> Unit,
     onMirrorToggle: () -> Unit,
     onSwitchCamera: () -> Unit,
     onSave: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        color = Color(0xD90A0F1A)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.55f))
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("延遲", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
-                Slider(
-                    value = selectedDelay,
-                    onValueChange = onDelayChange,
-                    valueRange = 1f..30f,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${selectedDelay.roundToInt()}s", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("儲存", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
-                Slider(
-                    value = saveDuration,
-                    onValueChange = onSaveDurationChange,
-                    valueRange = saveRange,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${saveDuration.roundToInt()}s", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                listOf(30, 60, 120).forEach { fps ->
-                    FilterChip(
-                        selected = selectedFps == fps,
-                        onClick = { onFpsChange(fps) },
-                        label = { Text("${fps}fps", fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 左側：切換鏡頭 + 鏡像按鈕
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 IconButton(
                     onClick = onSwitchCamera,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.1f))
+                        .background(Color.White.copy(alpha = 0.15f))
                 ) {
-                    Text("🔄", fontSize = 16.sp)
+                    Icon(Icons.Default.Cameraswitch, contentDescription = "切換鏡頭", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = onMirrorToggle,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isMirrored) Color.White.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.1f))
+                        .background(if (isMirrored) Color.Yellow.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.15f))
                 ) {
-                    Text("⇄", fontSize = 16.sp)
+                    Icon(Icons.Default.Flip, contentDescription = "鏡像", tint = if (isMirrored) Color.Yellow else Color.White, modifier = Modifier.size(18.dp))
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                Button(
-                    onClick = onSave,
-                    enabled = !isSaving,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF))
+            }
+
+            // 中間：延遲滑桿 + 儲存長度滑桿
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SliderRow(
+                    icon = Icons.Default.Schedule,
+                    label = "延遲",
+                    valueText = "${selectedDelay.roundToInt()}s",
+                    value = selectedDelay,
+                    onValueChange = onDelayChange,
+                    valueRange = 1f..30f
+                )
+                SliderRow(
+                    icon = Icons.Default.Replay,
+                    label = "儲存",
+                    valueText = "${saveDuration.roundToInt()}s",
+                    value = saveDuration,
+                    onValueChange = onSaveDurationChange,
+                    valueRange = saveRange
+                )
+            }
+
+            // 右側：儲存按鈕（直向卡片，和 iOS 一樣）
+            val bufferReady = bufferDuration >= 3f
+            val btnColor = when {
+                isSaving -> Color(0xFFFF9500)
+                bufferReady -> Color(0xFF007AFF)
+                else -> Color.White.copy(alpha = 0.2f)
+            }
+            Button(
+                onClick = onSave,
+                enabled = bufferReady && !isSaving,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = btnColor,
+                    disabledContainerColor = btnColor
+                ),
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+                modifier = Modifier.width(44.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (isSaving) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("儲存中...", color = Color.White)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
                     } else {
-                        Text("⬇ 儲存", color = Color.White, fontWeight = FontWeight.Bold)
+                        Icon(
+                            Icons.Default.SaveAlt,
+                            contentDescription = "儲存",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
+                    Text(
+                        text = when {
+                            isSaving -> "儲存中"
+                            bufferReady -> "儲存"
+                            else -> "準備中"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SliderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    valueText: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.width(56.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+            Text(label, fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f))
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+            )
+        )
+        Text(
+            text = valueText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier.width(32.dp)
+        )
     }
 }

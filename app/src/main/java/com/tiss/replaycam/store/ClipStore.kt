@@ -28,7 +28,8 @@ data class SavedClip(
     val id: String,
     val path: String,
     val dateMillis: Long,
-    val folderID: String? = null
+    val folderID: String? = null,
+    val durationMs: Long = 0L
 )
 
 @Serializable
@@ -79,29 +80,56 @@ class ClipStore private constructor(private val context: Context) {
         scope.launch {
             val files = clipsDirectory.listFiles()
                 ?.filter { it.extension == "mp4" }
-                ?.sortedByDescending { it.lastModified() }
                 ?: emptyList()
             val map = _folderMap.value
+            val retriever = android.media.MediaMetadataRetriever()
             _clips.value = files.map { f ->
+                val dur = try {
+                    retriever.setDataSource(f.absolutePath)
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } catch (e: Exception) { 0L }
                 SavedClip(
                     id = f.nameWithoutExtension,
                     path = f.absolutePath,
                     dateMillis = f.lastModified(),
-                    folderID = map[f.nameWithoutExtension]
+                    folderID = map[f.nameWithoutExtension],
+                    durationMs = dur
                 )
             }.sortedWith(compareByDescending<SavedClip> {
                 _favoriteIDs.value.contains(it.id)
             }.thenByDescending { it.dateMillis })
+            retriever.release()
         }
     }
 
     fun addClip(file: File) {
         refresh()
+        // 背景預產縮圖 cache，讓播放器開啟時立刻可用
+        scope.launch {
+            if (com.tiss.replaycam.ui.library.ThumbnailCache.load(file.absolutePath) != null) return@launch
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val count = com.tiss.replaycam.ui.library.ThumbnailCache.COUNT
+                val thumbs = mutableListOf<android.graphics.Bitmap>()
+                for (i in 0 until count) {
+                    val timeUs = durationMs * 1000L * i / count
+                    retriever.getFrameAtTime(timeUs, android.media.MediaMetadataRetriever.OPTION_PREVIOUS_SYNC)?.let { thumbs.add(it) }
+                }
+                if (thumbs.isNotEmpty()) {
+                    com.tiss.replaycam.ui.library.ThumbnailCache.save(file.absolutePath, thumbs)
+                }
+            } finally {
+                retriever.release()
+            }
+        }
     }
 
     fun delete(clip: SavedClip) {
         scope.launch {
             File(clip.path).delete()
+            com.tiss.replaycam.ui.library.ThumbnailCache.delete(clip.path)
             val newFavs = _favoriteIDs.value - clip.id
             _favoriteIDs.value = newFavs
             val newMap = _folderMap.value - clip.id

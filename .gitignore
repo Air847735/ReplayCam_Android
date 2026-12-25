@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# 簽章金鑰與密碼：這個倉庫是公開的，絕對不要提交
+*.jks
+*.keystore
+keystore.properties
+
+# 打包出來的檔案
+/app/release/
+*.aab
+*.apk

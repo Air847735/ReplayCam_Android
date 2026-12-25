@@ -148,6 +148,34 @@ class MainActivity : ComponentActivity() {
                     }
 
                     composable(
+                        route = "pose_folder/{folderId}",
+                        arguments = listOf(navArgument("folderId") { type = NavType.StringType })
+                    ) { back ->
+                        val folderId = back.arguments?.getString("folderId") ?: return@composable
+                        LibraryScreen(
+                            navController = navController,
+                            clipStore = clipStore,
+                            filterFolderId = folderId,
+                            title = "骨架分析",
+                            onSelectClip = { clip -> navController.navigate("pose_result/${clip.id}") }
+                        )
+                    }
+
+                    composable(
+                        route = "pose_day/{dateKey}",
+                        arguments = listOf(navArgument("dateKey") { type = NavType.StringType })
+                    ) { back ->
+                        val dateKey = back.arguments?.getString("dateKey") ?: return@composable
+                        LibraryScreen(
+                            navController = navController,
+                            clipStore = clipStore,
+                            filterDateKey = dateKey,
+                            title = "骨架分析",
+                            onSelectClip = { clip -> navController.navigate("pose_result/${clip.id}") }
+                        )
+                    }
+
+                    composable(
                         route = "pose_result/{clipId}",
                         arguments = listOf(navArgument("clipId") { type = NavType.StringType })
                     ) { back ->

@@ -94,7 +94,11 @@ fun SettingsScreen(
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                     SettingsSegmentRow(
                         label = "錄影幀率",
-                        hint = "標準幀率，最多可儲存 35 秒",
+                        hint = when (defaultFps) {
+                            120 -> "高速幀率，最多可儲存 20 秒（需支援 120fps 的裝置）"
+                            60  -> "流暢幀率，最多可儲存 30 秒"
+                            else -> "標準幀率，最多可儲存 35 秒"
+                        },
                         options = listOf(30, 60, 120),
                         labels = listOf("30 fps", "60 fps", "120 fps"),
                         selected = defaultFps,

@@ -1,5 +1,6 @@
 package com.tiss.replaycam.ui.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +13,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import com.tiss.replaycam.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -255,14 +258,15 @@ private fun TissLogoBar(compact: Boolean = false) {
             .let { if (compact) it else it.fillMaxWidth() }
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.94f))
-            .padding(horizontal = 20.dp, vertical = if (compact) 6.dp else 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "TISS 國家運動科學中心",
-            fontSize = if (compact) 11.sp else 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = NavyBlue
+        Image(
+            painter = painterResource(id = R.drawable.tiss_logo),
+            contentDescription = "TISS 國家運動科學中心",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .height(if (compact) 28.dp else 40.dp)
         )
     }
 }
